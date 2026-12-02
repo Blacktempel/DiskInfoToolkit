@@ -58,6 +58,10 @@ namespace DiskInfoToolkit.Native
         public static extern bool ReadFile(SafeFileHandle device, byte[] buffer, uint numberOfBytesToRead,
             out uint numberOfBytesRead, IntPtr lpOverlapped);
 
+        [DllImport(DLL_NAME, SetLastError = true)]
+        public static extern bool WriteFile(SafeFileHandle device, byte[] buffer, uint numberOfBytesToWrite,
+            out uint numberOfBytesWritten, IntPtr lpOverlapped);
+
         #endregion
     }
 }
