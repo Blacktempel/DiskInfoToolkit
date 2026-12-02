@@ -49,5 +49,6 @@ namespace DiskInfoToolkit.Probes
         RaidScsiPort,
         RaidSatPort,
         RaidControllerPort,
+        AmdRaidNvme,
     }
 }

@@ -1,4 +1,4 @@
-﻿/*
+/*
  * This Source Code Form is subject to the terms of the Mozilla Public
  * License, v. 2.0. If a copy of the MPL was not distributed with this
  * file, You can obtain one at https://mozilla.org/MPL/2.0/.
@@ -26,7 +26,8 @@ namespace DiskInfoToolkit.Core.Windows
         /// <param name="handle">The overlapped device handle used for the request.</param>
         /// <param name="input">The request bytes to copy into native memory.</param>
         /// <param name="output">The response buffer whose initial contents must be preserved.</param>
-        public OverlappedIoControlRequest(SafeFileHandle handle, byte[] input, byte[] output)
+        /// <param name="offset">Optional byte offset for overlapped file read/write requests.</param>
+        public OverlappedIoControlRequest(SafeFileHandle handle, byte[] input, byte[] output, ulong offset = 0)
         {
             _handle = handle;
 
@@ -41,6 +42,8 @@ namespace DiskInfoToolkit.Core.Windows
 
                 *nativeOverlapped = default;
 
+                nativeOverlapped->Offset      = (uint)(offset & 0xFFFFFFFFUL);
+                nativeOverlapped->OffsetHigh  = (uint)(offset >> 32);
                 nativeOverlapped->EventHandle = _completion.SafeWaitHandle.DangerousGetHandle();
 
                 _bytesReturned = Marshal.AllocHGlobal(sizeof(uint));
@@ -132,18 +135,8 @@ namespace DiskInfoToolkit.Core.Windows
         /// <summary>
         /// Runs the device control request and asks Windows to cancel it when the wait expires.
         /// </summary>
-        /// <param name="ioControlCode">The device control code to send.</param>
-        /// <param name="input">The managed request buffer.</param>
-        /// <param name="output">The managed response buffer, copied only after the operation completes.</param>
-        /// <param name="timeoutMilliseconds">The wait in milliseconds; zero or less waits indefinitely.</param>
-        /// <param name="bytesReturned">The number of response bytes reported by Windows.</param>
-        /// <param name="error">The Win32 error code, including ERROR_TIMEOUT when cancellation was requested.</param>
-        /// <returns>Whether the operation completed successfully before the timeout.</returns>
         public bool Execute(uint ioControlCode, byte[] input, byte[] output, int timeoutMilliseconds, out int bytesReturned, out int error)
         {
-            bytesReturned = 0;
-            error = 0;
-
             bool releaseNow = true;
 
             try
@@ -158,56 +151,7 @@ namespace DiskInfoToolkit.Core.Windows
                     out *((uint*)_bytesReturned),
                     ref *((NativeOverlappedData*)_overlapped));
 
-                if (!started)
-                {
-                    error = Marshal.GetLastWin32Error();
-
-                    if (error != ErrorIoPending)
-                    {
-                        bytesReturned = ToManagedLength(*((uint*)_bytesReturned));
-                        CopyOutput(output);
-
-                        return false;
-                    }
-
-                    int waitMilliseconds = timeoutMilliseconds > 0 ? timeoutMilliseconds : Timeout.Infinite;
-
-                    if (!_completion.WaitOne(waitMilliseconds))
-                    {
-                        // Cancellation is only a request. Keep every native buffer and the handle
-                        // alive until the driver actually completes the I/O operation.
-                        releaseNow = false;
-
-                        Kernel32.CancelIoEx(_device, _overlapped);
-
-                        RegisterCompletionCleanup();
-
-                        error = ErrorTimeout;
-                        return false;
-                    }
-                }
-
-                bool completed = Kernel32.GetOverlappedResult(_device, _overlapped, out uint nativeBytesReturned, false);
-
-                bytesReturned = ToManagedLength(nativeBytesReturned);
-
-                if (!completed)
-                {
-                    error = Marshal.GetLastWin32Error();
-
-                    if (bytesReturned == 0)
-                    {
-                        bytesReturned = ToManagedLength(*((uint*)_bytesReturned));
-                    }
-
-                    CopyOutput(output);
-
-                    return false;
-                }
-
-                CopyOutput(output);
-
-                return true;
+                return FinishOverlapped(started, output, timeoutMilliseconds, out bytesReturned, out error, out releaseNow);
             }
             finally
             {
@@ -216,6 +160,83 @@ namespace DiskInfoToolkit.Core.Windows
                     Dispose();
                 }
             }
+        }
+
+        /// <summary>
+        /// Runs an offset-based file read or write request and cancels it if the wait expires.
+        /// </summary>
+        public bool ExecuteFile(bool isWrite, uint length, byte[] output, int timeoutMilliseconds, out int bytesTransferred, out int error)
+        {
+            bool releaseNow = true;
+
+            try
+            {
+                bool started = isWrite
+                    ? Kernel32.WriteFile(_handle, _input, length, out *((uint*)_bytesReturned), ref *((NativeOverlappedData*)_overlapped))
+                    : Kernel32.ReadFile(_handle, _output, length, out *((uint*)_bytesReturned), ref *((NativeOverlappedData*)_overlapped));
+
+                return FinishOverlapped(started, output, timeoutMilliseconds, out bytesTransferred, out error, out releaseNow);
+            }
+            finally
+            {
+                if (releaseNow)
+                {
+                    Dispose();
+                }
+            }
+        }
+
+        private bool FinishOverlapped(bool started, byte[] output, int timeoutMilliseconds, out int bytesReturned, out int error, out bool releaseNow)
+        {
+            bytesReturned = 0;
+            error         = 0;
+            releaseNow    = true;
+
+            if (!started)
+            {
+                error = Marshal.GetLastWin32Error();
+
+                if (error != ErrorIoPending)
+                {
+                    bytesReturned = ToManagedLength(*((uint*)_bytesReturned));
+                    CopyOutput(output);
+                    return false;
+                }
+
+                int waitMilliseconds = timeoutMilliseconds > 0 ? timeoutMilliseconds : Timeout.Infinite;
+
+                if (!_completion.WaitOne(waitMilliseconds))
+                {
+                    // Cancellation is only a request. Keep every native buffer and the handle
+                    // alive until the driver actually completes the I/O operation.
+                    releaseNow = false;
+
+                    Kernel32.CancelIoEx(_device, _overlapped);
+                    RegisterCompletionCleanup();
+
+                    error = ErrorTimeout;
+                    return false;
+                }
+            }
+
+            bool completed = Kernel32.GetOverlappedResult(_device, _overlapped, out uint nativeBytesReturned, false);
+            bytesReturned = ToManagedLength(nativeBytesReturned);
+
+            if (!completed)
+            {
+                error = Marshal.GetLastWin32Error();
+
+                if (bytesReturned == 0)
+                {
+                    bytesReturned = ToManagedLength(*((uint*)_bytesReturned));
+                }
+
+                CopyOutput(output);
+                return false;
+            }
+
+            CopyOutput(output);
+            return true;
         }
 
         /// <summary>

@@ -309,6 +309,8 @@ namespace DiskInfoToolkit.Core
                     return IntelNvmeProbe.TryRefreshIntelNvmeSmartLog(device, ioControl);
                 case StorageProbeOperation.VrocNvmePassThrough:
                     return VrocNvmePassThroughProbe.TryRefreshSmartLog(device, ioControl);
+                case StorageProbeOperation.AmdRaidNvme:
+                    return AmdRaidNvmeProbe.TryRefreshSmartLog(device, ioControl);
                 default:
                     return ExecuteProbeOperation(device, ioControl, operation);
             }
@@ -350,6 +352,8 @@ namespace DiskInfoToolkit.Core
                     return ScsiCapacityProbe.TryPopulateData(device, ioControl);
                 case StorageProbeOperation.VrocNvmePassThrough:
                     return VrocNvmePassThroughProbe.TryPopulateData(device, ioControl);
+                case StorageProbeOperation.AmdRaidNvme:
+                    return AmdRaidNvmeProbe.TryPopulateData(device, ioControl);
                 case StorageProbeOperation.IntelRaidMiniport:
                     return IntelRaidMiniportProbe.TryPopulateData(device, ioControl);
                 case StorageProbeOperation.IntelRaidMiniportSignatureSweep:
@@ -747,6 +751,19 @@ namespace DiskInfoToolkit.Core
                 }
 
                 ProbeTraceRecorder.Add(device, "HighPoint path: direct miniport IOCTL did not return matching controller/device data.");
+            }
+
+            if (device.Controller.Family == StorageControllerFamily.AmdRaid)
+            {
+                ProbeTraceRecorder.Add(device, "AMD-RAID path: trying RCConfig NVMe SMART query.");
+
+                if (TryProbeOperation(device, ioControl, StorageProbeOperation.AmdRaidNvme, AmdRaidNvmeProbe.TryPopulateData))
+                {
+                    ProbeTraceRecorder.Add(device, "RAID path: AMD-RAID RCConfig NVMe query succeeded.");
+                    return;
+                }
+
+                ProbeTraceRecorder.Add(device, "AMD-RAID path: RCConfig NVMe query did not return SMART data.");
             }
 
             bool preferCsmiAtaPath = ShouldPreferCsmiAtaRaidPath(device);

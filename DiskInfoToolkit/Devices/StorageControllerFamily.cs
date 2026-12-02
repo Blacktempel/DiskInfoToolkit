@@ -27,6 +27,7 @@ namespace DiskInfoToolkit.Devices
         Ahci,
         AmdSata,
         AsusBridge,
-        VirtualDisk
+        VirtualDisk,
+        AmdRaid
     }
 }
