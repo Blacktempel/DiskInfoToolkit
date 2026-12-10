@@ -1,4 +1,12 @@
-﻿# DiskInfoToolkit
+﻿# DiskInfoToolkit has moved
+
+Please note that this project has moved to a new repository.
+You can find the updated code for this project in the **Storage** project of this repository:
+https://github.com/Blacktempel/BlackSharp.Hardware
+
+---
+
+# DiskInfoToolkit
 [![GitHub license](https://img.shields.io/github/license/blacktempel/diskinfotoolkit?label=License)](https://github.com/blacktempel/diskinfotoolkit/blob/master/LICENSE)
 [![Build master](https://github.com/Blacktempel/DiskInfoToolkit/actions/workflows/master.yml/badge.svg)](https://github.com/Blacktempel/DiskInfoToolkit/actions/workflows/master.yml)
 [![Nuget](https://img.shields.io/nuget/v/DiskInfoToolkit?label=NuGet)](https://www.nuget.org/packages/DiskInfoToolkit/)
