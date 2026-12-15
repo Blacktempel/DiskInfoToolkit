@@ -111,6 +111,14 @@ namespace DiskInfoToolkit.Core
 
             IntelRstSataMemberEnumerator.RemoveAggregateVolumes(result, detectedRstSataMembers);
 
+            //AMD-RAID NVMe members
+            AmdRaidNvmeMemberEnumerator.Enumerate(result, _ioControl, out var detectedAmdRaidMembers);
+
+            foreach (var member in detectedAmdRaidMembers)
+            {
+                result.Add(member);
+            }
+
             //Microsoft Storage Spaces
             //The Storage Spaces fallback opens unclassified PhysicalDrive paths.
             //Avoid that fallback while USB devices must not be accessed.
@@ -204,6 +212,13 @@ namespace DiskInfoToolkit.Core
              || StringUtil.EqualsAny(service, ControllerServiceGroups.IntelRaidProbeServices)
              || device.Controller.Family == StorageControllerFamily.IntelRst
              || device.Controller.Family == StorageControllerFamily.IntelVroc)
+            {
+                device.ProbeStrategy = ProbeStrategy.RaidProbe;
+                return;
+            }
+
+            if (StringUtil.EqualsAny(service, ControllerServiceGroups.AmdRaidControllerServices)
+             || device.Controller.Family == StorageControllerFamily.AmdRaid)
             {
                 device.ProbeStrategy = ProbeStrategy.RaidProbe;
                 return;
@@ -676,6 +691,14 @@ namespace DiskInfoToolkit.Core
             {
                 device.TransportKind     = StorageTransportKind.Ahci;
                 device.Controller.Family = StorageControllerFamily.AmdSata;
+                return;
+            }
+
+            if (StringUtil.EqualsAny(service, ControllerServiceGroups.AmdRaidControllerServices))
+            {
+                device.TransportKind     = StorageTransportKind.Raid;
+                device.Controller.Family = StorageControllerFamily.AmdRaid;
+                device.Controller.Kind   = ControllerKindNames.AmdRaid;
                 return;
             }
 

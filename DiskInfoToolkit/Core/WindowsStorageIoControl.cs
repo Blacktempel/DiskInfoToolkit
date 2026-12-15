@@ -26,7 +26,7 @@ namespace DiskInfoToolkit.Core
     /// <summary>
     /// Opens Windows storage devices and sends device control requests with bounded waits.
     /// </summary>
-    public sealed class WindowsStorageIoControl : IStorageIoControl
+    public sealed class WindowsStorageIoControl : IStorageIoControl, IRawDeviceOffsetIo
     {
         #region Fields
 
@@ -170,6 +170,18 @@ namespace DiskInfoToolkit.Core
             LastIoControlError     = success ? 0 : lastError;
 
             return success;
+        }
+
+        /// <inheritdoc />
+        bool IRawDeviceOffsetIo.ReadAtOffset(SafeFileHandle handle, ulong offset, byte[] buffer, out int bytesRead)
+        {
+            return SendOffsetFileIo(handle, offset, buffer, false, out bytesRead);
+        }
+
+        /// <inheritdoc />
+        bool IRawDeviceOffsetIo.WriteAtOffset(SafeFileHandle handle, ulong offset, byte[] buffer, out int bytesWritten)
+        {
+            return SendOffsetFileIo(handle, offset, buffer, true, out bytesWritten);
         }
 
         /// <inheritdoc />
@@ -624,6 +636,54 @@ namespace DiskInfoToolkit.Core
         #endregion
 
         #region Private
+
+        private bool SendOffsetFileIo(SafeFileHandle handle, ulong offset, byte[] buffer, bool isWrite, out int bytesTransferred)
+        {
+            bytesTransferred = 0;
+
+            if (handle == null || handle.IsInvalid || buffer == null)
+            {
+                return false;
+            }
+
+            if (DeviceHandles.TryGetValue(handle, out DeviceHandleState state))
+            {
+                if (state.TimedOut || !OverlappedIoControlRequest.TryReserve())
+                {
+                    return false;
+                }
+
+                var request = new OverlappedIoControlRequest(handle, isWrite ? buffer : null, isWrite ? null : buffer, offset);
+                bool success = request.ExecuteFile(isWrite, (uint)buffer.Length, isWrite ? null : buffer, IoControlTimeoutMilliseconds, out bytesTransferred, out int lastError);
+
+                if (lastError == ErrorTimeout)
+                {
+                    state.TimedOut = true;
+                    RememberOpenDeviceTimeout(state.CooldownKey);
+                }
+
+                return success;
+            }
+
+            if (!Kernel32Native.SetFilePointerEx(handle, unchecked((long)offset), IntPtr.Zero, 0))
+            {
+                return false;
+            }
+
+            uint transferred;
+            bool syncSuccess = isWrite
+                ? Kernel32Native.WriteFile(handle, buffer, (uint)buffer.Length, out transferred, IntPtr.Zero)
+                : Kernel32Native.ReadFile(handle, buffer, (uint)buffer.Length, out transferred, IntPtr.Zero);
+
+            if (!syncSuccess)
+            {
+                return false;
+            }
+
+            bytesTransferred = (int)Math.Min(transferred, (uint)int.MaxValue);
+
+            return true;
+        }
 
         /// <summary>
         /// Applies the open timeout and tracks handles that support overlapped requests.

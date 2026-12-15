@@ -102,6 +102,10 @@ namespace DiskInfoToolkit.Constants
 
         public const string ItSas35i = "ItSas35i";
 
+        public const string RcRaid = "rcraid";
+
+        public const string RcBottom = "rcbottom";
+
         #endregion
     }
 }

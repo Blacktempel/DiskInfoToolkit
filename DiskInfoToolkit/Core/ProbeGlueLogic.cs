@@ -292,6 +292,12 @@ namespace DiskInfoToolkit.Core
                 return;
             }
 
+            if (StringUtil.EqualsAny(service, ControllerServiceGroups.AmdRaidControllerServices))
+            {
+                device.Controller.Family = StorageControllerFamily.AmdRaid;
+                return;
+            }
+
             if (controllerClass.Equals(ControllerClassNames.Raid, StringComparison.OrdinalIgnoreCase) || controllerClass.Equals(ControllerClassNames.Sas, StringComparison.OrdinalIgnoreCase))
             {
                 device.Controller.Family = StorageControllerFamily.Generic;
@@ -726,6 +732,10 @@ namespace DiskInfoToolkit.Core
                 else if (device.Controller.Family == StorageControllerFamily.IntelRst)
                 {
                     device.Controller.Kind = ControllerKindNames.IntelRst;
+                }
+                else if (device.Controller.Family == StorageControllerFamily.AmdRaid)
+                {
+                    device.Controller.Kind = ControllerKindNames.AmdRaid;
                 }
                 else if (device.Controller.Family == StorageControllerFamily.StorNvme)
                 {

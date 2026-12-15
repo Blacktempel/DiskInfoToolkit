@@ -121,6 +121,12 @@ namespace DiskInfoToolkit.Constants
             ControllerServiceNames.ItSas35i
         };
 
+        public static readonly string[] AmdRaidControllerServices =
+        {
+            ControllerServiceNames.RcRaid,
+            ControllerServiceNames.RcBottom
+        };
+
         #endregion
     }
 }
